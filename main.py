@@ -42,26 +42,14 @@ class FileHelper(QObject):
         except Exception as e:
             self.error.emit(str(e))
 
-    @pyqtSlot(str, result=str)
-    def readFile(self, url_str: str) -> str:
+    @pyqtSlot(str, result="QVariantMap")
+    def readFile(self, url_str: str) -> dict[str, object]:
         try:
-            _, text = self._read_text(url_str)
-            return text
+            path, text = self._read_text(url_str)
+            return {"ok": True, "path": str(path), "content": text}
         except Exception as e:
             self.error.emit(str(e))
-            return ""
-
-    @pyqtSlot(str, str)
-    def saveFile(self, url_str: str, content: str) -> None:
-        try:
-            if url_str.startswith("file://"):
-                path = QUrl(url_str).toLocalFile()
-            else:
-                path = url_str
-            Path(path).write_text(content, encoding="utf-8")
-        except Exception as e:
-            self.error.emit(str(e))
-
+            return {"ok": False, "path": "", "content": ""}
 
 def main() -> int:
     # Workaround for KDE: ensure layer-shell plugin is found
@@ -69,7 +57,11 @@ def main() -> int:
     # Force Qt to use wayland if available (not xcb)
     # Let Qt select the current display platform automatically.
 
-    initial_file = Path(sys.argv[1]).expanduser() if len(sys.argv) > 1 else None
+    initial_file = (
+        Path(sys.argv[1]).expanduser()
+        if len(sys.argv) > 1 and not sys.argv[1].startswith("-")
+        else None
+    )
     initial_text = ""
     initial_name = "Built-in demo"
     if initial_file is not None:
@@ -102,6 +94,7 @@ def main() -> int:
     engine.rootContext().setContextProperty("AppBaseDir", str(BASE_DIR))
     engine.rootContext().setContextProperty("InitialPromptText", initial_text)
     engine.rootContext().setContextProperty("InitialPromptName", initial_name)
+    engine.rootContext().setContextProperty("InitialPromptProvided", initial_file is not None)
 
     # Add import path just in case
     engine.addImportPath(str(QML_DIR))

@@ -8,7 +8,7 @@ This is a sample script showing how speed control works.
 
 {speed:0.5} This is SLOW mode (0.5x). Use it for difficult paragraphs, names, or emphasis. The audience can follow easily.
 
-{speed:1} Back to normal. You can place {speed:3} very fast {speed:0.3} very slow {speed:1} tags anywhere, even {speed:1.5} inline {speed:1} within a sentence.
+{speed:1} Back to normal. Put speed tags at the start of paragraphs so each cue remains a clean reading block.
 
 Tips:
 - Click the text to pause/play.

@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=Wayland Prompter
 Comment=Overlay teleprompter for Wayland (stays on top of fullscreen apps)
-Exec=/home/mechres/Projeler/prompter/run.sh
+Exec=/home/mechres/Projeler/prompter/run.sh %f
 Icon=text-x-generic
 Terminal=false
 Type=Application

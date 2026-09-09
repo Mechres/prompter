@@ -6,7 +6,7 @@ A **Wayland-native overlay teleprompter** that stays on top of everything — in
 
 - **True Wayland always-on-top** via `org.kde.layershell` (`LayerShell.Window.LayerOverlay`) — survives fullscreen apps (LibreOffice Impress, browsers, MPV). Falls back to `WindowStaysOnTopHint` on non-layer-shell compositors.
 - **Top strip centered** — resizable via drag handles (sides + bottom), movable vertically via header drag or slider (`topMargin`).
-- **Speed tags inline** — `{speed:2.5}`, `{speed:0.6}` etc. anywhere in text. Parsing: `{speed:<float>}` sets speed for following text until next tag. Range 0.05–10x, multiplied by base speed (45 px/s) and user slider (0.2–3.0x).
+- **Speed cues** — place `{speed:2.5}` or `{speed:0.6x}` at the start of a paragraph. The cue sets the speed until the next tag. Range 0.05–10x, multiplied by base speed (45 px/s) and the user slider (0.2–3.0x).
 - **Controls** — Play/Pause, Reset, Open file, Font size (14–72), Opacity (0.25–1.0), Mirror toggles, speed multiplier, top position.
 - **Transparency** — rounded dark background with adjustable opacity.
 - **Reading line** — yellow indicator at middle when playing.
@@ -41,10 +41,14 @@ python3 main.py
 ### Speed tag syntax
 
 ```
-Normal text {speed:2} this is fast {speed:0.5} this is slow {speed:1} back to normal
+{speed:1} Normal paragraph
+
+{speed:2} Fast paragraph
+
+{speed:0.5} Slow paragraph
 ```
 
-- Tags are removed from display, only affect speed.
+- Tags are removed from display and only affect speed. Put tags between paragraphs because each speed cue starts a new text block.
 - Untagged prefix defaults to `1.0`.
 - Example: `sample.txt` has full demo.
 
@@ -78,6 +82,6 @@ Normal text {speed:2} this is fast {speed:0.5} this is slow {speed:1} back to no
 ## Files
 
 - `main.py` — entry point
-- `qml/Main.qml` — QML UI (608 lines)
+- `qml/Main.qml` — QML interface
 - `sample.txt` — demo with speed tags
 - `prompter.desktop` — desktop entry

@@ -55,15 +55,16 @@ Window {
     property bool mirrorV: false
     readonly property bool compactControls: width < 800
     property real currentSegmentSpeed: 1.0
+    property double lastFrameTime: 0
     property string currentFileName: InitialPromptName
-    property string demoText: "Welcome to Wayland Prompter!\n\nThis is a demo text. It scrolls like a teleprompter.\n\nYou can load a file with the Open button.\n\n{speed:2.5} This part scrolls faster — speed 2.5x \n\n{speed:0.6} And this part is slow (0.6x) — great for emphasis.\n\n{speed:1} Back to normal speed.\n\nUse {speed:3} very fast {speed:0.4} very slow {speed:1} tags inline anywhere.\n\nThe prompter stays ON TOP of everything on Wayland via wlr-layer-shell (Overlay layer), so it survives fullscreen LibreOffice.\n\nDrag the bottom edge to resize height, side edges to resize width, or drag the header to move vertically.\n\nPress Play to start scrolling."
-    property string rawText: InitialPromptText.length > 0 ? InitialPromptText : demoText
+    property string demoText: "Welcome to Wayland Prompter!\n\nThis is a demo text. It scrolls like a teleprompter.\n\nYou can load a file with the Open button.\n\n{speed:2.5} This paragraph scrolls faster at 2.5x.\n\n{speed:0.6} This paragraph is slower at 0.6x, which is useful for emphasis.\n\n{speed:1} Back to normal speed. Put speed tags at the start of paragraphs.\n\nThe prompter stays on top of fullscreen windows through layer shell.\n\nDrag the bottom edge to resize height, the side edges to resize width, or use the size buttons in compact mode.\n\nPress Play to start scrolling."
+    property string rawText: InitialPromptProvided ? InitialPromptText : demoText
 
     // Parsed model: list of {text, speed}
     property var segments: []
 
     function parsePrompterText(raw) {
-        var re = /\{speed:\s*([0-9]*\.?[0-9]+)\s*\}/g
+        var re = /\{speed:\s*([0-9]*\.?[0-9]+)x?\s*\}/gi
         var out = []
         var lastIdx = 0
         var curSpeed = 1.0
@@ -102,7 +103,7 @@ Window {
 
     function computeOffsets() {
         var offsets = []
-        var y = 0
+        var y = topSpacer.height
         for (var i = 0; i < repeater.count; i++) {
             // A Repeater is itself a child of Column, so indexing
             // column.children shifts every segment by one. itemAt() keeps the
@@ -115,8 +116,8 @@ Window {
         }
         segmentOffsets = offsets
         // Update content height tracking
-        scrollContentHeight = y
-        scrollPos = Math.max(0, Math.min(scrollPos, Math.max(0, y - scrollView.height)))
+        scrollContentHeight = column.height
+        scrollPos = Math.max(0, Math.min(scrollPos, Math.max(0, column.height - scrollView.height)))
     }
 
     property real scrollContentHeight: 0
@@ -134,7 +135,8 @@ Window {
         return segmentOffsets[segmentOffsets.length-1].speed
     }
 
-    onRawTextChanged: rebuildSegments
+    onRawTextChanged: rebuildSegments()
+    onPlayingChanged: lastFrameTime = playing ? Date.now() : 0
     onFontPixelSizeChanged: Qt.callLater(computeOffsets)
     onWidthChanged: Qt.callLater(computeOffsets)
     Component.onCompleted: {
@@ -153,11 +155,13 @@ Window {
         running: root.playing
         onTriggered: {
             if (scrollView.contentHeight <= scrollView.height) return
+            var now = Date.now()
             var centerY = scrollPos + scrollView.height / 2
             var segSpeed = speedAtY(centerY)
             root.currentSegmentSpeed = segSpeed
             var pxPerSec = root.baseSpeed * segSpeed * root.speedMultiplier
-            var dt = interval / 1000.0
+            var dt = lastFrameTime > 0 ? Math.min((now - lastFrameTime) / 1000.0, 0.05) : interval / 1000.0
+            lastFrameTime = now
             var next = scrollPos + pxPerSec * dt
             // Loop or clamp? For prompter, scroll to end then stop, loop optional
             if (next + scrollView.height >= scrollView.contentHeight) {
@@ -206,18 +210,18 @@ Window {
                 z: 0
                 hoverEnabled: true
                 drag.target: null
-                property real startY
+                property real startGlobalY
                 property int startMargin
                 onPressed: function(mouse) {
-                    startY = mouse.y
+                    startGlobalY = FileHelper.cursorY()
                     startMargin = root.topMargin
                     root.showControls = true
                     hideTimer.restart()
                 }
                 onPositionChanged: function(mouse) {
                     if (pressed) {
-                        root.topMargin = Math.max(0, Math.min(900, root.topMargin + (mouse.y - startY) * 0.5))
-                        startY = mouse.y
+                        var dy = FileHelper.cursorY() - startGlobalY
+                        root.topMargin = Math.max(0, Math.min(900, startMargin + dy))
                     }
                 }
                 onReleased: hideTimer.restart()
@@ -292,7 +296,7 @@ Window {
             anchors.top: header.bottom
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.bottom: controlsBar.top
+            anchors.bottom: parent.bottom
             anchors.topMargin: 6
             anchors.bottomMargin: 4
             anchors.leftMargin: 8
@@ -319,6 +323,12 @@ Window {
                 clip: true
                 interactive: false // we control scroll
                 contentY: root.scrollPos
+                transform: Scale {
+                    xScale: root.mirrorH ? -1 : 1
+                    yScale: root.mirrorV ? -1 : 1
+                    origin.x: scrollView.width / 2
+                    origin.y: scrollView.height / 2
+                }
 
                 // Ensure column recomputes on width change
                 onContentHeightChanged: root.computeOffsets()
@@ -327,6 +337,11 @@ Window {
                     id: column
                     width: scrollView.width
                     spacing: 0
+                    Item {
+                        id: topSpacer
+                        width: 1
+                        height: scrollView.height / 2
+                    }
                     // Segments as Text items
                     Repeater {
                         id: repeater
@@ -346,13 +361,6 @@ Window {
                             font.family: root.fontFamily
                             font.pixelSize: root.fontPixelSize
                             lineHeight: 1.25
-                            // Mirror transforms
-                            transform: Scale {
-                                xScale: root.mirrorH ? -1 : 1
-                                yScale: root.mirrorV ? -1 : 1
-                                origin.x: width/2
-                                origin.y: height/2
-                            }
                             // small indicator for speed change
                             Rectangle {
                                 visible: index !== 0
@@ -362,6 +370,10 @@ Window {
                                 anchors.top: parent.top
                             }
                         }
+                    }
+                    Item {
+                        width: 1
+                        height: scrollView.height / 2
                     }
                 }
 
@@ -404,6 +416,7 @@ Window {
         // Controls bar
         Rectangle {
             id: controlsBar
+            z: 5
             height: root.showControls ? (root.compactControls ? 122 : 84) : 0
             visible: height > 0
             anchors.left: parent.left
@@ -560,6 +573,26 @@ Window {
                         font.pixelSize: 12
                         Layout.preferredWidth: 36
                     }
+                    Controls.Button {
+                        text: "W−"
+                        Layout.preferredWidth: 38
+                        onClicked: root.width = Math.max(500, root.width - 100)
+                    }
+                    Controls.Button {
+                        text: "W+"
+                        Layout.preferredWidth: 38
+                        onClicked: root.width = Math.min(1800, root.width + 100)
+                    }
+                    Controls.Button {
+                        text: "H−"
+                        Layout.preferredWidth: 38
+                        onClicked: root.height = Math.max(140, root.height - 50)
+                    }
+                    Controls.Button {
+                        text: "H+"
+                        Layout.preferredWidth: 38
+                        onClicked: root.height = Math.min(800, root.height + 50)
+                    }
                 }
             }
         }
@@ -663,10 +696,10 @@ Window {
         title: "Open teleprompter text"
         nameFilters: ["Text files (*.txt *.md *.srt)", "All files (*)"]
         onAccepted: {
-            var content = FileHelper.readFile(selectedFile.toString())
-            if (content.length > 0) {
-                root.rawText = content
-                root.currentFileName = decodeURIComponent(selectedFile.toString().split("/").pop())
+            var result = FileHelper.readFile(selectedFile.toString())
+            if (result.ok) {
+                root.rawText = result.content
+                root.currentFileName = result.path.split("/").pop()
                 root.scrollPos = 0
             }
         }

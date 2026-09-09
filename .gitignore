@@ -1,1 +1,6 @@
 slayt.txt
+slayt_prova.txt
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
