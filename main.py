@@ -2,7 +2,7 @@
 import sys
 from pathlib import Path
 
-from PyQt6.QtGui import QGuiApplication
+from PyQt6.QtGui import QCursor, QGuiApplication
 from PyQt6.QtQml import QQmlApplicationEngine
 from PyQt6.QtCore import QUrl, QObject, pyqtSlot, pyqtSignal
 
@@ -14,23 +14,42 @@ class FileHelper(QObject):
     fileLoaded = pyqtSignal(str, str)  # path, content
     error = pyqtSignal(str)
 
+    @pyqtSlot(result=int)
+    def cursorX(self) -> int:
+        return QCursor.pos().x()
+
+    @pyqtSlot(result=int)
+    def cursorY(self) -> int:
+        return QCursor.pos().y()
+
+    @staticmethod
+    def _local_path(url_str: str) -> Path:
+        if url_str.startswith("file://"):
+            return Path(QUrl(url_str).toLocalFile())
+        return Path(url_str)
+
+    def _read_text(self, url_str: str) -> tuple[Path, str]:
+        path = self._local_path(url_str)
+        if not path.is_file():
+            raise FileNotFoundError(f"File not found: {path}")
+        return path, path.read_text(encoding="utf-8", errors="replace")
+
     @pyqtSlot(str)
     def loadFile(self, url_str: str) -> None:
-        # url_str may be file:// or qrc
         try:
-            # Handle file:// urls from FileDialog
-            if url_str.startswith("file://"):
-                path = QUrl(url_str).toLocalFile()
-            else:
-                path = url_str
-            p = Path(path)
-            if not p.is_file():
-                self.error.emit(f"File not found: {path}")
-                return
-            text = p.read_text(encoding="utf-8", errors="replace")
-            self.fileLoaded.emit(str(p), text)
+            path, text = self._read_text(url_str)
+            self.fileLoaded.emit(str(path), text)
         except Exception as e:
             self.error.emit(str(e))
+
+    @pyqtSlot(str, result=str)
+    def readFile(self, url_str: str) -> str:
+        try:
+            _, text = self._read_text(url_str)
+            return text
+        except Exception as e:
+            self.error.emit(str(e))
+            return ""
 
     @pyqtSlot(str, str)
     def saveFile(self, url_str: str, content: str) -> None:
@@ -50,6 +69,21 @@ def main() -> int:
     # Force Qt to use wayland if available (not xcb)
     # Let Qt select the current display platform automatically.
 
+    initial_file = Path(sys.argv[1]).expanduser() if len(sys.argv) > 1 else None
+    initial_text = ""
+    initial_name = "Built-in demo"
+    if initial_file is not None:
+        initial_file = initial_file.resolve()
+        if not initial_file.is_file():
+            print(f"Could not load prompt: File not found: {initial_file}", file=sys.stderr)
+            return 1
+        try:
+            initial_text = initial_file.read_text(encoding="utf-8", errors="replace")
+            initial_name = initial_file.name
+        except OSError as e:
+            print(f"Could not load prompt: {e}", file=sys.stderr)
+            return 1
+
     app = QGuiApplication(sys.argv)
     app.setApplicationName("Prompter")
     app.setApplicationDisplayName("Wayland Prompter")
@@ -66,6 +100,8 @@ def main() -> int:
     helper = FileHelper()
     engine.rootContext().setContextProperty("FileHelper", helper)
     engine.rootContext().setContextProperty("AppBaseDir", str(BASE_DIR))
+    engine.rootContext().setContextProperty("InitialPromptText", initial_text)
+    engine.rootContext().setContextProperty("InitialPromptName", initial_name)
 
     # Add import path just in case
     engine.addImportPath(str(QML_DIR))
@@ -82,6 +118,9 @@ def main() -> int:
     if not engine.rootObjects():
         print("Failed to load QML", file=sys.stderr)
         return 1
+
+    if initial_file is not None:
+        print(f"Loaded prompt: {initial_file}", file=sys.stderr)
 
     ret = app.exec()
     return ret

@@ -50,10 +50,14 @@ Window {
     property int fontPixelSize: 32
     property string fontFamily: "Noto Sans"
     property bool showControls: true
+    property bool controlsManuallyHidden: false
     property bool mirrorH: false
     property bool mirrorV: false
+    readonly property bool compactControls: width < 800
     property real currentSegmentSpeed: 1.0
-    property string rawText: "Welcome to Wayland Prompter!\n\nThis is a demo text. It scrolls like a teleprompter.\n\nYou can load a file with the Open button.\n\n{speed:2.5} This part scrolls faster — speed 2.5x \n\n{speed:0.6} And this part is slow (0.6x) — great for emphasis.\n\n{speed:1} Back to normal speed.\n\nUse {speed:3} very fast {speed:0.4} very slow {speed:1} tags inline anywhere.\n\nThe prompter stays ON TOP of everything on Wayland via wlr-layer-shell (Overlay layer), so it survives fullscreen LibreOffice.\n\nDrag the bottom edge to resize height, side edges to resize width, or drag the header to move vertically.\n\nPress Play to start scrolling."
+    property string currentFileName: InitialPromptName
+    property string demoText: "Welcome to Wayland Prompter!\n\nThis is a demo text. It scrolls like a teleprompter.\n\nYou can load a file with the Open button.\n\n{speed:2.5} This part scrolls faster — speed 2.5x \n\n{speed:0.6} And this part is slow (0.6x) — great for emphasis.\n\n{speed:1} Back to normal speed.\n\nUse {speed:3} very fast {speed:0.4} very slow {speed:1} tags inline anywhere.\n\nThe prompter stays ON TOP of everything on Wayland via wlr-layer-shell (Overlay layer), so it survives fullscreen LibreOffice.\n\nDrag the bottom edge to resize height, side edges to resize width, or drag the header to move vertically.\n\nPress Play to start scrolling."
+    property string rawText: InitialPromptText.length > 0 ? InitialPromptText : demoText
 
     // Parsed model: list of {text, speed}
     property var segments: []
@@ -226,7 +230,7 @@ Window {
                 spacing: 6
                 z: 1
                 Text {
-                    text: "⬍ Drag to move  •  ↔ Resize sides  •  ↕ Resize bottom"
+                    text: root.currentFileName + "  •  ⬍ Move  •  ↔ Resize  •  ↕ Height"
                     color: "#9a9a9a"
                     font.pixelSize: 11
                     font.family: root.fontFamily
@@ -400,7 +404,7 @@ Window {
         // Controls bar
         Rectangle {
             id: controlsBar
-            height: root.showControls ? 84 : 0
+            height: root.showControls ? (root.compactControls ? 122 : 84) : 0
             visible: height > 0
             anchors.left: parent.left
             anchors.right: parent.right
@@ -440,15 +444,16 @@ Window {
                         onClicked: fileDialog.open()
                     }
                     Controls.Button {
-                        text: root.showControls ? "Hide" : "Show"
-                        checkable: true
-                        checked: root.showControls
-                        onClicked: root.showControls = !root.showControls
+                        text: "Hide"
+                        onClicked: {
+                            root.showControls = false
+                            root.controlsManuallyHidden = true
+                        }
                     }
                     // Screen selector moved here too for discoverability
                     Controls.ComboBox {
                         id: screenCombo
-                        visible: root.allScreens.length > 1
+                        visible: root.allScreens.length > 1 && !root.compactControls
                         Layout.preferredWidth: 170
                         model: {
                             var names = ["Active screen"]
@@ -469,17 +474,20 @@ Window {
                     Item { Layout.fillWidth: true }
                     Controls.Label {
                         text: "Base Speed"
+                        visible: !root.compactControls
                         color: "#aaa"
                         font.pixelSize: 11
                     }
                     Controls.Slider {
                         id: speedSlider
+                        visible: !root.compactControls
                         from: 0.2; to: 3.0; value: root.speedMultiplier; stepSize: 0.1
                         Layout.preferredWidth: 120
                         onValueChanged: root.speedMultiplier = value
                     }
                     Controls.Label {
                         text: speedSlider.value.toFixed(1) + "x"
+                        visible: !root.compactControls
                         color: "#ddd"
                         font.pixelSize: 12
                         Layout.preferredWidth: 32
@@ -529,6 +537,30 @@ Window {
                         onValueChanged: root.topMargin = value
                     }
                 }
+
+                RowLayout {
+                    visible: root.compactControls
+                    spacing: 8
+                    Controls.Label {
+                        text: "Speed"
+                        color: "#aaa"
+                        font.pixelSize: 11
+                    }
+                    Controls.Slider {
+                        from: 0.2
+                        to: 3.0
+                        value: root.speedMultiplier
+                        stepSize: 0.1
+                        Layout.fillWidth: true
+                        onValueChanged: root.speedMultiplier = value
+                    }
+                    Controls.Label {
+                        text: root.speedMultiplier.toFixed(1) + "x"
+                        color: "#ddd"
+                        font.pixelSize: 12
+                        Layout.preferredWidth: 36
+                    }
+                }
             }
         }
 
@@ -538,8 +570,8 @@ Window {
             hoverEnabled: true
             acceptedButtons: Qt.NoButton
             onPositionChanged: {
-                // if mouse near bottom, show controls
-                if (mouseY > parent.height - 90) {
+                var nearBottom = mouseY > parent.height - 90
+                if (nearBottom && !root.controlsManuallyHidden) {
                     root.showControls = true
                     hideTimer.restart()
                 }
@@ -558,10 +590,14 @@ Window {
                 cursorShape: Qt.SizeVerCursor
                 hoverEnabled: true
                 property real startH
-                onPressed: startH = root.height
-                onPositionChanged: {
+                property real startGlobalY
+                onPressed: function(mouse) {
+                    startH = root.height
+                    startGlobalY = FileHelper.cursorY()
+                }
+                onPositionChanged: function(mouse) {
                     if (pressed) {
-                        var dy = mouseY
+                        var dy = FileHelper.cursorY() - startGlobalY
                         var newH = Math.max(140, Math.min(800, startH + dy))
                         root.height = newH
                     }
@@ -579,11 +615,14 @@ Window {
                 cursorShape: Qt.SizeHorCursor
                 hoverEnabled: true
                 property real startW
-                property real startX
-                onPressed: { startW = root.width; startX = mouseX }
-                onPositionChanged: {
+                property real startGlobalX
+                onPressed: function(mouse) {
+                    startW = root.width
+                    startGlobalX = FileHelper.cursorX()
+                }
+                onPositionChanged: function(mouse) {
                     if (pressed) {
-                        var dx = mouseX - startX
+                        var dx = FileHelper.cursorX() - startGlobalX
                         // dragging left edge leftwards should increase width
                         var newW = Math.max(500, Math.min(1800, startW - dx*2))
                         root.width = newW
@@ -602,11 +641,14 @@ Window {
                 cursorShape: Qt.SizeHorCursor
                 hoverEnabled: true
                 property real startW
-                property real startX
-                onPressed: { startW = root.width; startX = mouseX }
-                onPositionChanged: {
+                property real startGlobalX
+                onPressed: function(mouse) {
+                    startW = root.width
+                    startGlobalX = FileHelper.cursorX()
+                }
+                onPositionChanged: function(mouse) {
                     if (pressed) {
-                        var dx = mouseX - startX
+                        var dx = FileHelper.cursorX() - startGlobalX
                         var newW = Math.max(500, Math.min(1800, startW + dx*2))
                         root.width = newW
                     }
@@ -621,7 +663,12 @@ Window {
         title: "Open teleprompter text"
         nameFilters: ["Text files (*.txt *.md *.srt)", "All files (*)"]
         onAccepted: {
-            FileHelper.loadFile(selectedFile.toString())
+            var content = FileHelper.readFile(selectedFile.toString())
+            if (content.length > 0) {
+                root.rawText = content
+                root.currentFileName = decodeURIComponent(selectedFile.toString().split("/").pop())
+                root.scrollPos = 0
+            }
         }
     }
 
@@ -629,6 +676,7 @@ Window {
         target: FileHelper
         function onFileLoaded(path, content) {
             root.rawText = content
+            root.currentFileName = path.split("/").pop()
             root.scrollPos = 0
         }
         function onError(msg) {
@@ -662,7 +710,13 @@ Window {
     Shortcut { sequence: "R"; onActivated: root.scrollPos = 0 }
     Shortcut { sequence: "Plus"; onActivated: root.speedMultiplier = Math.min(3.0, root.speedMultiplier + 0.2) }
     Shortcut { sequence: "Minus"; onActivated: root.speedMultiplier = Math.max(0.2, root.speedMultiplier - 0.2) }
-    Shortcut { sequence: "Escape"; onActivated: root.showControls = !root.showControls }
+    Shortcut {
+        sequence: "Escape"
+        onActivated: {
+            root.showControls = !root.showControls
+            root.controlsManuallyHidden = !root.showControls
+        }
+    }
     Shortcut { sequence: "F11"; onActivated: root.visibility = (root.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen) }
     Shortcut { sequences: ["Ctrl+Q", "Ctrl+W"]; onActivated: Qt.quit() }
     Shortcut { sequence: "Q"; onActivated: Qt.quit() }

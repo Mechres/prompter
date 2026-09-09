@@ -28,6 +28,8 @@ pip install -r requirements.txt
 python3 main.py
 # or
 ./main.py
+# open a prompt immediately
+./run.sh slayt_prova.txt
 ```
 
 1. Window appears as a centered top strip.
