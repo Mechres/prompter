@@ -1,0 +1,24 @@
+Welcome to the Wayland Prompter!
+
+This is a sample script showing how speed control works.
+
+{speed:1} This part scrolls at normal speed (1x). Use it for regular reading.
+
+{speed:2.0} This part scrolls DOUBLE speed — great for fast lists or when you want to skim quickly.
+
+{speed:0.5} This is SLOW mode (0.5x). Use it for difficult paragraphs, names, or emphasis. The audience can follow easily.
+
+{speed:1} Back to normal. You can place {speed:3} very fast {speed:0.3} very slow {speed:1} tags anywhere, even {speed:1.5} inline {speed:1} within a sentence.
+
+Tips:
+- Click the text to pause/play.
+- Double-click to reset to top.
+- Press Space to toggle play/pause.
+- Drag the header to change vertical position (top margin).
+- Drag side edges to resize width, bottom edge to resize height.
+- Use the slider at the bottom to adjust top position precisely.
+- The yellow line in the middle is your reading line.
+
+{speed:1.2} This overlay uses wlr-layer-shell LayerOverlay, so it stays on top of everything on KWin Wayland — even fullscreen LibreOffice Impress, browsers, and video players.
+
+{speed:0.8} Thank you for using the prompter! {speed:1}

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Wayland Prompter
+Comment=Overlay teleprompter for Wayland (stays on top of fullscreen apps)
+Exec=/home/mechres/Projeler/prompter/run.sh
+Icon=text-x-generic
+Terminal=false
+Type=Application
+Categories=Utility;
+StartupWMClass=Prompter
+X-KDE-Wayland-Interfaces=org_kde_kwin_layer_shell

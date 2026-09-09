@@ -1,0 +1,3 @@
+PyQt6>=6.6
+# layer-shell-qt and qt6 already installed on KDE Plasma (layer-shell-qt 6.7.4)
+# No extra pip deps needed
